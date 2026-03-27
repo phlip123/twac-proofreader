@@ -2,8 +2,11 @@
 """
 TWAC Proofreader Pipeline
 =========================
-Automated comparison of preprint PDF against GitBook source text,
+Automated comparison of preprint PDF against Markdown source files,
 plus standalone proofreading checks on both variants.
+
+Source files are read directly from /mnt/project (or the path set in
+config.json's source_dir field).
 
 Usage:
     python3 pipeline.py [--chapter CHAPTER_ID] [--proofread-only]
@@ -100,43 +103,16 @@ def clean_pdf_text(raw_text, chapter_title=""):
     return text.strip()
 
 
-def clean_source_text(raw_text):
-    """Clean GitBook/markdown source text for comparison."""
-    # Remove GitBook chrome (navigation, logos, etc.)
-    # Find the main content - usually after the last navigation block
-    # Strategy: look for the main heading pattern and take everything after nav
+def clean_markdown_text(raw_text):
+    """Clean raw Markdown source text for comparison with PDF."""
+    text = raw_text
 
     # Remove image markdown/HTML
-    text = re.sub(r'!\[.*?\]\(.*?\)', '', raw_text)
+    text = re.sub(r'!\[.*?\]\(.*?\)', '', text)
     text = re.sub(r'<img[^>]*>', '', text)
 
-    # Remove GitBook-specific artifacts
-    text = re.sub(r'bars\[!\[Logo\].*?(?=\n#|\n\*\*|\nSince|\nAs a|\nHumanity)', '', text, flags=re.DOTALL)
-    text = re.sub(r'search\s*circle-xmark.*?(?=\n#|\n\*\*|\nSince|\nAs a|\nHumanity)', '', text, flags=re.DOTALL)
-    text = re.sub(r'`⌘Ctrl``k`', '', text)
-    text = re.sub(r'chevron-(?:right|up|down)', '', text)
-    text = re.sub(r'xmark', '', text)
-    text = re.sub(r'block-quote.*?copyCopy', '', text, flags=re.DOTALL)
-    text = re.sub(r'circle-xmark', '', text)
-
-    # Remove navigation sidebars (lines with [Part X:...] links)
-    lines = text.split('\n')
-    content_lines = []
-    in_nav = False
-    for line in lines:
-        stripped = line.strip()
-        # Skip navigation-style links
-        if re.match(r'\*\s*\[', stripped) and ('](/worldaftercapital' in stripped or '](https://worldaftercapital' in stripped):
-            in_nav = True
-            continue
-        if in_nav and (stripped.startswith('+') or stripped.startswith('-') or stripped == ''):
-            continue
-        if in_nav and not stripped.startswith('*'):
-            in_nav = False
-        if not in_nav:
-            content_lines.append(line)
-
-    text = '\n'.join(content_lines)
+    # Remove HTML tags but keep content
+    text = re.sub(r'<[^>]+>', '', text)
 
     # Remove markdown headers markup but keep text
     text = re.sub(r'^#{1,6}\s+', '', text, flags=re.MULTILINE)
@@ -144,19 +120,17 @@ def clean_source_text(raw_text):
     # Remove markdown link syntax, keep text
     text = re.sub(r'\[([^\]]+)\]\([^)]+\)', r'\1', text)
 
-    # Remove emphasis markers
+    # Remove emphasis markers (order matters: bold-italic first)
     text = re.sub(r'\*\*\*(.+?)\*\*\*', r'\1', text)
     text = re.sub(r'\*\*(.+?)\*\*', r'\1', text)
-    text = re.sub(r'\*(.+?)\*', r'\1', text)
+    text = re.sub(r'(?<!\w)\*(.+?)\*(?!\w)', r'\1', text)
+    text = re.sub(r'_(.+?)_', r'\1', text)
 
-    # Remove GitBook page footer
-    text = re.sub(r'Last updated.*$', '', text, flags=re.MULTILINE)
-    text = re.sub(r'gitbookPowered by GitBook', '', text)
-    text = re.sub(r'Powered [Bb]y GitBook', '', text)
-    text = re.sub(r'Export as PDF', '', text)
-    text = re.sub(r'On this page', '', text)
-    text = re.sub(r'Previous.*?Next.*?$', '', text, flags=re.MULTILINE)
-    text = re.sub(r'hashtag', '', text)
+    # Remove blockquote markers
+    text = re.sub(r'^>\s*', '', text, flags=re.MULTILINE)
+
+    # Remove horizontal rules
+    text = re.sub(r'^---+\s*$', '', text, flags=re.MULTILINE)
 
     # Normalize whitespace and typography
     text = re.sub(r'[ \t]+', ' ', text)
@@ -184,13 +158,39 @@ def load_pdf_chapter(chapter, pdf_text_dir):
     return clean_pdf_text(raw, chapter.get('title', ''))
 
 
-def load_source_chapter(chapter, source_text_dir):
-    """Load source text for a chapter."""
-    source_file = source_text_dir / f"{chapter['id']}.txt"
+def load_source_chapter(chapter, source_dir):
+    """Load source Markdown text for a chapter from the project files.
+
+    If the chapter config includes a 'source_section' key, only the text
+    under that heading (up to the next H1) is returned. This handles
+    files like 01-Preface.md which contain multiple top-level sections.
+    """
+    source_file = source_dir / chapter.get('source_file', '')
     if not source_file.exists():
         return None
+
     raw = source_file.read_text(encoding='utf-8')
-    return clean_source_text(raw)
+
+    # If a specific section is requested, extract only that section
+    section = chapter.get('source_section')
+    if section:
+        # Find the heading line for this section
+        pattern = re.compile(
+            r'^#\s+' + re.escape(section) + r'\s*$',
+            re.MULTILINE
+        )
+        m = pattern.search(raw)
+        if m:
+            start = m.start()
+            # Find the next H1 heading (or end of file)
+            next_h1 = re.search(r'^#\s+', raw[m.end():], re.MULTILINE)
+            if next_h1:
+                end = m.end() + next_h1.start()
+            else:
+                end = len(raw)
+            raw = raw[start:end]
+
+    return clean_markdown_text(raw)
 
 
 # ─── Sentence Splitting ──────────────────────────────────────────────────────
@@ -568,7 +568,7 @@ def generate_report(all_findings, config, source_coverage, output_path,
         f"",
         f"**Generated:** {now}",
         f"**PDF:** `{config['pdf_path']}`",
-        f"**Source:** {config['gitbook_base']}",
+        f"**Source:** `{config.get('source_dir', '/mnt/project')}`",
         f"**Total PDF pages:** {config['total_pdf_pages']}",
         f"**Chapters configured:** {len(config['chapters'])}",
         f"**Source files available:** {source_coverage['available']}/{source_coverage['total']}",
@@ -599,11 +599,15 @@ def generate_report(all_findings, config, source_coverage, output_path,
     lines.append("")
 
     # Source coverage
+    source_dir = Path(config.get('source_dir', '/mnt/project'))
     lines.append("## Source Coverage\n")
     for ch in config['chapters']:
-        source_file = SOURCE_TEXT_DIR / f"{ch['id']}.txt"
-        status = "✅" if source_file.exists() else "❌ MISSING"
-        lines.append(f"- **{ch['title']}** ({ch['gitbook_slug'] or 'preface'}): {status}")
+        sf = ch.get('source_file', '')
+        source_path = source_dir / sf if sf else None
+        exists = source_path and source_path.exists()
+        status = "✅" if exists else "❌ MISSING"
+        label = sf or '(none)'
+        lines.append(f"- **{ch['title']}** (`{label}`): {status}")
     lines.append("")
 
     # Findings by chapter
@@ -656,15 +660,14 @@ def generate_report(all_findings, config, source_coverage, output_path,
 
     # Missing chapters section
     missing_source = [ch for ch in config['chapters']
-                      if not (SOURCE_TEXT_DIR / f"{ch['id']}.txt").exists()
-                      and ch['gitbook_slug']]
+                      if ch.get('source_file')
+                      and not (source_dir / ch['source_file']).exists()]
     if missing_source:
         lines.append("---\n")
         lines.append("## Missing Source Files\n")
-        lines.append("The following chapters could not be compared because source text was not fetched:\n")
+        lines.append("The following chapters could not be compared because their source file was not found:\n")
         for ch in missing_source:
-            url = f"{config['gitbook_base']}/{ch['gitbook_slug']}"
-            lines.append(f"- {ch['title']}: `{url}`")
+            lines.append(f"- {ch['title']}: `{ch['source_file']}`")
         lines.append("")
 
     report_text = '\n'.join(lines)
@@ -682,6 +685,7 @@ def run_pipeline(chapter_filter=None, proofread_only=False):
 
     # Load config
     config = json.loads(CONFIG_PATH.read_text())
+    source_dir = Path(config.get('source_dir', '/mnt/project'))
     chapters = config['chapters']
     if chapter_filter:
         chapters = [ch for ch in chapters if ch['id'] == chapter_filter]
@@ -690,10 +694,11 @@ def run_pipeline(chapter_filter=None, proofread_only=False):
             sys.exit(1)
 
     print(f"\nProcessing {len(chapters)} chapters...")
+    print(f"Source directory: {source_dir}")
 
     all_findings = []
     source_available = 0
-    source_total = len([ch for ch in chapters if ch['gitbook_slug']])
+    source_total = len([ch for ch in chapters if ch.get('source_file')])
 
     for ch in chapters:
         print(f"\n  [{ch['id']}] {ch['title']} (PDF pp. {ch['pdf_page_start']}-{ch['pdf_page_end']})")
@@ -713,10 +718,10 @@ def run_pipeline(chapter_filter=None, proofread_only=False):
 
         # 3. Load source text and compare
         if not proofread_only:
-            source_text = load_source_chapter(ch, SOURCE_TEXT_DIR)
+            source_text = load_source_chapter(ch, source_dir)
             if source_text and len(source_text) > 50:
                 source_available += 1
-                print(f"    Source text: {len(source_text)} chars")
+                print(f"    Source text: {len(source_text)} chars ({ch.get('source_file', '?')})")
 
                 # Run proofreading on source text too
                 src_proof = proofread_text(source_text, ch, "Source")
@@ -730,7 +735,7 @@ def run_pipeline(chapter_filter=None, proofread_only=False):
                 if diff_findings:
                     print(f"    Comparison: {len(diff_findings)} differences")
             else:
-                if ch['gitbook_slug']:
+                if ch.get('source_file'):
                     print(f"    ⚠ No source text available for comparison")
 
     # Generate report

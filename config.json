@@ -3,379 +3,268 @@
   "author": "Albert Wenger",
   "pdf_path": "/mnt/user-data/uploads/TWAC-2025_Auflage-2_110326.pdf",
   "total_pdf_pages": 130,
-  "layout": "spreads",
-  "notes": "Each PDF page is a 2-page spread. book_page = 2*(pdf_page-1) for left, +1 for right. First 3 PDF pages are half-title, title, TOC.",
-  "gitbook_base": "https://worldaftercapital.gitbook.io/worldaftercapital",
+  "source_dir": "/mnt/project",
   "chapters": [
     {
       "id": "preface-2nd",
       "title": "Preface to Second Edition",
-      "book_page_start": 7,
-      "book_page_end": 8,
-      "pdf_page_start": 4,
-      "pdf_page_end": 5,
-      "gitbook_slug": "",
-      "section_heading": "Preface to Second Edition"
+      "book_page_start": 7, "book_page_end": 8,
+      "pdf_page_start": 4, "pdf_page_end": 5,
+      "source_file": "01-Preface.md",
+      "source_section": "PREFACE TO SECOND EDITION"
     },
     {
       "id": "preface-original",
       "title": "Original Preface",
-      "book_page_start": 9,
-      "book_page_end": 11,
-      "pdf_page_start": 5,
-      "pdf_page_end": 6,
-      "gitbook_slug": "",
-      "section_heading": "ORIGINAL PREFACE"
+      "book_page_start": 9, "book_page_end": 11,
+      "pdf_page_start": 5, "pdf_page_end": 6,
+      "source_file": "01-Preface.md",
+      "source_section": "ORIGINAL PREFACE"
     },
     {
       "id": "introduction",
       "title": "Introduction",
-      "book_page_start": 12,
-      "book_page_end": 16,
-      "pdf_page_start": 7,
-      "pdf_page_end": 9,
-      "gitbook_slug": "readme",
-      "section_heading": "Introduction"
+      "book_page_start": 12, "book_page_end": 16,
+      "pdf_page_start": 7, "pdf_page_end": 9,
+      "source_file": "02-README.md"
     },
     {
       "id": "digital",
       "title": "Digital Technology",
-      "book_page_start": 17,
-      "book_page_end": 27,
-      "pdf_page_start": 9,
-      "pdf_page_end": 14,
-      "gitbook_slug": "digital",
-      "section_heading": "Digital Technology"
+      "book_page_start": 17, "book_page_end": 27,
+      "pdf_page_start": 9, "pdf_page_end": 14,
+      "source_file": "03-Digital.md"
     },
     {
       "id": "part-one",
       "title": "Part I: Laying a Foundation",
-      "book_page_start": 28,
-      "book_page_end": 29,
-      "pdf_page_start": 15,
-      "pdf_page_end": 15,
-      "gitbook_slug": "part-one",
-      "section_heading": "PART I"
+      "book_page_start": 28, "book_page_end": 29,
+      "pdf_page_start": 15, "pdf_page_end": 15,
+      "source_file": "04-part-one_README.md"
     },
     {
       "id": "knowledge",
       "title": "1. Knowledge",
-      "book_page_start": 30,
-      "book_page_end": 30,
-      "pdf_page_start": 16,
-      "pdf_page_end": 16,
-      "gitbook_slug": "part-one/knowledge",
-      "section_heading": "Knowledge"
+      "book_page_start": 30, "book_page_end": 30,
+      "pdf_page_start": 16, "pdf_page_end": 16,
+      "source_file": "05-part-one_Knowledge.md"
     },
     {
       "id": "optimism",
       "title": "2. Optimism",
-      "book_page_start": 31,
-      "book_page_end": 32,
-      "pdf_page_start": 16,
-      "pdf_page_end": 17,
-      "gitbook_slug": "part-one/optimism",
-      "section_heading": "Optimism"
+      "book_page_start": 31, "book_page_end": 32,
+      "pdf_page_start": 16, "pdf_page_end": 17,
+      "source_file": "06-part-one_Optimism.md"
     },
     {
       "id": "choices",
       "title": "3. Choices",
-      "book_page_start": 33,
-      "book_page_end": 36,
-      "pdf_page_start": 17,
-      "pdf_page_end": 19,
-      "gitbook_slug": "part-one/choices",
-      "section_heading": "Choices"
+      "book_page_start": 33, "book_page_end": 36,
+      "pdf_page_start": 17, "pdf_page_end": 19,
+      "source_file": "07-part-one_Choices.md"
     },
     {
       "id": "humanism",
       "title": "4. Humanism",
-      "book_page_start": 37,
-      "book_page_end": 39,
-      "pdf_page_start": 19,
-      "pdf_page_end": 20,
-      "gitbook_slug": "part-one/humanism",
-      "section_heading": "Humanism"
+      "book_page_start": 37, "book_page_end": 39,
+      "pdf_page_start": 19, "pdf_page_end": 20,
+      "source_file": "08-part-one_Humanism.md"
     },
     {
       "id": "scarcity",
       "title": "5. Scarcity",
-      "book_page_start": 40,
-      "book_page_end": 41,
-      "pdf_page_start": 21,
-      "pdf_page_end": 21,
-      "gitbook_slug": "part-one/scarcity",
-      "section_heading": "Scarcity"
+      "book_page_start": 40, "book_page_end": 41,
+      "pdf_page_start": 21, "pdf_page_end": 21,
+      "source_file": "09-part-one_Scarcity.md"
     },
     {
       "id": "history",
       "title": "6. History",
-      "book_page_start": 42,
-      "book_page_end": 45,
-      "pdf_page_start": 22,
-      "pdf_page_end": 23,
-      "gitbook_slug": "part-one/history",
-      "section_heading": "History"
+      "book_page_start": 42, "book_page_end": 45,
+      "pdf_page_start": 22, "pdf_page_end": 23,
+      "source_file": "10-part-one_History.md"
     },
     {
       "id": "plan-of-attack",
       "title": "7. Plan of Attack",
-      "book_page_start": 46,
-      "book_page_end": 47,
-      "pdf_page_start": 24,
-      "pdf_page_end": 24,
-      "gitbook_slug": "part-one/plan-of-attack",
-      "section_heading": "Plan of Attack"
+      "book_page_start": 46, "book_page_end": 47,
+      "pdf_page_start": 24, "pdf_page_end": 24,
+      "source_file": "11-part-one_Plan.md"
     },
     {
       "id": "part-two",
       "title": "Part II: Capital Is Sufficient",
-      "book_page_start": 48,
-      "book_page_end": 49,
-      "pdf_page_start": 25,
-      "pdf_page_end": 25,
-      "gitbook_slug": "part-two",
-      "section_heading": "PART II"
+      "book_page_start": 48, "book_page_end": 49,
+      "pdf_page_start": 25, "pdf_page_end": 25,
+      "source_file": "12-part-two_README.md"
     },
     {
       "id": "needs",
       "title": "8. Needs",
-      "book_page_start": 50,
-      "book_page_end": 58,
-      "pdf_page_start": 26,
-      "pdf_page_end": 30,
-      "gitbook_slug": "part-two/needs",
-      "section_heading": "Needs"
+      "book_page_start": 50, "book_page_end": 58,
+      "pdf_page_start": 26, "pdf_page_end": 30,
+      "source_file": "13-part-two_Needs.md"
     },
     {
       "id": "population",
       "title": "9. Population",
-      "book_page_start": 59,
-      "book_page_end": 61,
-      "pdf_page_start": 30,
-      "pdf_page_end": 31,
-      "gitbook_slug": "part-two/population",
-      "section_heading": "Population"
+      "book_page_start": 59, "book_page_end": 61,
+      "pdf_page_start": 30, "pdf_page_end": 31,
+      "source_file": "14-part-two_Population.md"
     },
     {
       "id": "capital",
       "title": "10. Capital",
-      "book_page_start": 62,
-      "book_page_end": 73,
-      "pdf_page_start": 32,
-      "pdf_page_end": 37,
-      "gitbook_slug": "part-two/capital",
-      "section_heading": "Capital"
+      "book_page_start": 62, "book_page_end": 73,
+      "pdf_page_start": 32, "pdf_page_end": 37,
+      "source_file": "15-part-two_Capital.md"
     },
     {
       "id": "part-three",
       "title": "Part III: Attention Is Scarce",
-      "book_page_start": 74,
-      "book_page_end": 74,
-      "pdf_page_start": 38,
-      "pdf_page_end": 38,
-      "gitbook_slug": "part-three",
-      "section_heading": "PART III"
+      "book_page_start": 74, "book_page_end": 74,
+      "pdf_page_start": 38, "pdf_page_end": 38,
+      "source_file": "16-part-three_README.md"
     },
     {
       "id": "attention",
       "title": "11. Attention",
-      "book_page_start": 75,
-      "book_page_end": 80,
-      "pdf_page_start": 38,
-      "pdf_page_end": 41,
-      "gitbook_slug": "part-three/attention",
-      "section_heading": "Attention"
+      "book_page_start": 75, "book_page_end": 80,
+      "pdf_page_start": 38, "pdf_page_end": 41,
+      "source_file": "17-part-three_Attention.md"
     },
     {
       "id": "misallocation",
       "title": "12. Misallocation",
-      "book_page_start": 81,
-      "book_page_end": 82,
-      "pdf_page_start": 41,
-      "pdf_page_end": 42,
-      "gitbook_slug": "part-three/misallocation",
-      "section_heading": "Misallocation"
+      "book_page_start": 81, "book_page_end": 82,
+      "pdf_page_start": 41, "pdf_page_end": 42,
+      "source_file": "18-part-three_Misallocation.md"
     },
     {
       "id": "trapped",
       "title": "13. Trapped",
-      "book_page_start": 83,
-      "book_page_end": 91,
-      "pdf_page_start": 42,
-      "pdf_page_end": 46,
-      "gitbook_slug": "part-three/trapped",
-      "section_heading": "Trapped"
+      "book_page_start": 83, "book_page_end": 91,
+      "pdf_page_start": 42, "pdf_page_end": 46,
+      "source_file": "19-part-three_Trapped.md"
     },
     {
       "id": "limits",
       "title": "14. Limits of Capitalism",
-      "book_page_start": 92,
-      "book_page_end": 98,
-      "pdf_page_start": 47,
-      "pdf_page_end": 50,
-      "gitbook_slug": "part-three/limits",
-      "section_heading": "Limits of Capitalism"
+      "book_page_start": 92, "book_page_end": 98,
+      "pdf_page_start": 47, "pdf_page_end": 50,
+      "source_file": "20-part-three_Limits.md"
     },
     {
       "id": "power-of-knowledge",
       "title": "15. Power of Knowledge",
-      "book_page_start": 99,
-      "book_page_end": 107,
-      "pdf_page_start": 50,
-      "pdf_page_end": 54,
-      "gitbook_slug": "part-three/power-of-knowledge",
-      "section_heading": "Power of Knowledge"
+      "book_page_start": 99, "book_page_end": 107,
+      "pdf_page_start": 50, "pdf_page_end": 54,
+      "source_file": "21-part-three_Power.md"
     },
     {
       "id": "part-four",
       "title": "Part IV: Enhancing Freedom",
-      "book_page_start": 108,
-      "book_page_end": 110,
-      "pdf_page_start": 55,
-      "pdf_page_end": 56,
-      "gitbook_slug": "part-four",
-      "section_heading": "PART IV"
+      "book_page_start": 108, "book_page_end": 110,
+      "pdf_page_start": 55, "pdf_page_end": 56,
+      "source_file": "22-part-four_README.md"
     },
     {
       "id": "economic",
       "title": "16. Economic Freedom",
-      "book_page_start": 111,
-      "book_page_end": 133,
-      "pdf_page_start": 56,
-      "pdf_page_end": 67,
-      "gitbook_slug": "part-four/economic",
-      "section_heading": "Economic Freedom"
+      "book_page_start": 111, "book_page_end": 133,
+      "pdf_page_start": 56, "pdf_page_end": 67,
+      "source_file": "23-part-four_Economic.md"
     },
     {
       "id": "informational",
       "title": "17. Informational Freedom",
-      "book_page_start": 134,
-      "book_page_end": 163,
-      "pdf_page_start": 68,
-      "pdf_page_end": 82,
-      "gitbook_slug": "part-four/informational",
-      "section_heading": "Informational Freedom"
+      "book_page_start": 134, "book_page_end": 163,
+      "pdf_page_start": 68, "pdf_page_end": 82,
+      "source_file": "24-part-four_Informational.md"
     },
     {
       "id": "psychological",
       "title": "18. Psychological Freedom",
-      "book_page_start": 164,
-      "book_page_end": 177,
-      "pdf_page_start": 83,
-      "pdf_page_end": 89,
-      "gitbook_slug": "part-four/psychological",
-      "section_heading": "Psychological Freedom"
+      "book_page_start": 164, "book_page_end": 177,
+      "pdf_page_start": 83, "pdf_page_end": 89,
+      "source_file": "25-part-four_Psychological.md"
     },
     {
       "id": "part-five",
       "title": "Part V: Taking Action",
-      "book_page_start": 178,
-      "book_page_end": 180,
-      "pdf_page_start": 90,
-      "pdf_page_end": 91,
-      "gitbook_slug": "part-five",
-      "section_heading": "PART V"
+      "book_page_start": 178, "book_page_end": 180,
+      "pdf_page_start": 90, "pdf_page_end": 91,
+      "source_file": "26-part-five_README.md"
     },
     {
       "id": "growing-mindfulness",
       "title": "19. Growing Mindfulness",
-      "book_page_start": 181,
-      "book_page_end": 181,
-      "pdf_page_start": 91,
-      "pdf_page_end": 91,
-      "gitbook_slug": "part-five/growing-mindfulness",
-      "section_heading": "Growing Mindfulness"
+      "book_page_start": 181, "book_page_end": 181,
+      "pdf_page_start": 91, "pdf_page_end": 91,
+      "source_file": "27-part-five_Mindfulness.md"
     },
     {
       "id": "climate",
       "title": "20. Fighting the Climate Crisis",
-      "book_page_start": 182,
-      "book_page_end": 182,
-      "pdf_page_start": 92,
-      "pdf_page_end": 92,
-      "gitbook_slug": "part-five/climate",
-      "section_heading": "Fighting the Climate Crisis"
+      "book_page_start": 182, "book_page_end": 182,
+      "pdf_page_start": 92, "pdf_page_end": 92,
+      "source_file": "28-part-five_Climate.md"
     },
     {
       "id": "democracy",
       "title": "21. Defending Democracy",
-      "book_page_start": 183,
-      "book_page_end": 184,
-      "pdf_page_start": 92,
-      "pdf_page_end": 93,
-      "gitbook_slug": "part-five/democracy",
-      "section_heading": "Defending Democracy"
+      "book_page_start": 183, "book_page_end": 184,
+      "pdf_page_start": 92, "pdf_page_end": 93,
+      "source_file": "29-part-five_Democracy.md"
     },
     {
       "id": "decentralization",
       "title": "22. Fostering Decentralization",
-      "book_page_start": 185,
-      "book_page_end": 186,
-      "pdf_page_start": 93,
-      "pdf_page_end": 94,
-      "gitbook_slug": "part-five/decentralization",
-      "section_heading": "Fostering Decentralization"
+      "book_page_start": 185, "book_page_end": 186,
+      "pdf_page_start": 93, "pdf_page_end": 94,
+      "source_file": "30-part-five_Decentralization.md"
     },
     {
       "id": "learning",
       "title": "23. Improving Learning",
-      "book_page_start": 187,
-      "book_page_end": 187,
-      "pdf_page_start": 94,
-      "pdf_page_end": 94,
-      "gitbook_slug": "part-five/learning",
-      "section_heading": "Improving Learning"
+      "book_page_start": 187, "book_page_end": 187,
+      "pdf_page_start": 94, "pdf_page_end": 94,
+      "source_file": "31-part-five_Learning.md"
     },
     {
       "id": "promoting-humanism",
       "title": "24. Promoting and Living Humanism",
-      "book_page_start": 188,
-      "book_page_end": 191,
-      "pdf_page_start": 95,
-      "pdf_page_end": 96,
-      "gitbook_slug": "part-five/humanism",
-      "section_heading": "Promoting and Living Humanism"
+      "book_page_start": 188, "book_page_end": 191,
+      "pdf_page_start": 95, "pdf_page_end": 96,
+      "source_file": "32-part-five_Humanism.md"
     },
     {
       "id": "conclusion",
       "title": "Conclusion",
-      "book_page_start": 192,
-      "book_page_end": 199,
-      "pdf_page_start": 97,
-      "pdf_page_end": 100,
-      "gitbook_slug": "conclusion",
-      "section_heading": "Conclusion"
+      "book_page_start": 192, "book_page_end": 199,
+      "pdf_page_start": 97, "pdf_page_end": 100,
+      "source_file": "33-Conclusion.md"
     },
     {
       "id": "acknowledgments",
       "title": "Acknowledgments",
-      "book_page_start": 200,
-      "book_page_end": 201,
-      "pdf_page_start": 101,
-      "pdf_page_end": 101,
-      "gitbook_slug": "acks",
-      "section_heading": "Acknowledgments"
+      "book_page_start": 200, "book_page_end": 201,
+      "pdf_page_start": 101, "pdf_page_end": 101,
+      "source_file": "34-Acks.md"
     },
     {
       "id": "appendix",
       "title": "Appendix",
-      "book_page_start": 202,
-      "book_page_end": 233,
-      "pdf_page_start": 102,
-      "pdf_page_end": 117,
-      "gitbook_slug": "appendix",
-      "section_heading": "Appendix"
+      "book_page_start": 202, "book_page_end": 233,
+      "pdf_page_start": 102, "pdf_page_end": 117,
+      "source_file": "35-Appendix.md"
     },
     {
       "id": "references",
       "title": "References",
-      "book_page_start": 234,
-      "book_page_end": 260,
-      "pdf_page_start": 118,
-      "pdf_page_end": 130,
-      "gitbook_slug": "references",
-      "section_heading": "References"
+      "book_page_start": 234, "book_page_end": 260,
+      "pdf_page_start": 118, "pdf_page_end": 130,
+      "source_file": "36-References.md"
     }
   ]
 }
