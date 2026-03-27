@@ -12,21 +12,20 @@ Usage:
     python3 pipeline.py [--chapter CHAPTER_ID] [--proofread-only]
 """
 
+import hashlib
 import json
 import os
 import re
 import sys
 import difflib
 from pathlib import Path
-from datetime import datetime
+from datetime import datetime, timezone
 from collections import defaultdict
 
 # ─── Configuration ────────────────────────────────────────────────────────────
 
 BASE_DIR = Path(__file__).parent
 CONFIG_PATH = BASE_DIR / "config.json"
-PDF_TEXT_DIR = BASE_DIR / "pdf_text"
-SOURCE_TEXT_DIR = BASE_DIR / "source_text"
 OUTPUT_DIR = BASE_DIR / "output"
 
 # ─── Text Cleaning ───────────────────────────────────────────────────────────
@@ -143,19 +142,103 @@ def clean_markdown_text(raw_text):
     return text.strip()
 
 
-# ─── Text Extraction ─────────────────────────────────────────────────────────
+# ─── PDF Extraction & Caching ─────────────────────────────────────────────────
 
-def load_pdf_chapter(chapter, pdf_text_dir):
-    """Load and concatenate PDF text for a chapter's page range."""
-    texts = []
-    for p in range(chapter['pdf_page_start'], chapter['pdf_page_end'] + 1):
-        page_file = pdf_text_dir / f"page_{p:03d}.txt"
-        if page_file.exists():
-            texts.append(page_file.read_text(encoding='utf-8'))
+def sanitized_json_path(pdf_path, search_dirs):
+    """Derive the sanitized-JSON filename from the PDF name and find it.
+
+    For 'TWAC-2025_Auflage-2_110326.pdf' the expected artifact is
+    'TWAC-2025_Auflage-2_110326-sanitized.json'.
+
+    Searches each directory in search_dirs in order and returns the first
+    match, or None if not found anywhere.
+    """
+    stem = Path(pdf_path).stem  # e.g. "TWAC-2025_Auflage-2_110326"
+    filename = f"{stem}-sanitized.json"
+    for d in search_dirs:
+        candidate = Path(d) / filename
+        if candidate.exists():
+            return candidate
+    return None
+
+
+def extract_and_clean_pdf(pdf_path):
+    """Extract text from every page of the PDF and clean it.
+
+    Returns (meta_dict, pages_dict) where pages_dict is keyed by
+    page number as a string, each value being {"cleaned": "..."}.
+    """
+    from pypdf import PdfReader
+
+    pdf_path = Path(pdf_path)
+    sha = hashlib.sha256(pdf_path.read_bytes()).hexdigest()
+    reader = PdfReader(str(pdf_path))
+
+    pages = {}
+    for i, page in enumerate(reader.pages, 1):
+        raw = page.extract_text() or ""
+        pages[str(i)] = {"cleaned": clean_pdf_text(raw)}
+
+    meta = {
+        "source_pdf": pdf_path.name,
+        "source_pdf_sha256": sha,
+        "total_pages": len(reader.pages),
+        "extracted_at": datetime.now(timezone.utc).isoformat(),
+        "extractor": "pypdf + clean_pdf_text",
+    }
+    return meta, pages
+
+
+def ensure_cleaned_text(config):
+    """Return (meta, pages) from a cached sanitized-JSON or fresh extraction.
+
+    Search order for the cache file:
+      1. source_dir (project files — survives across sessions)
+      2. OUTPUT_DIR (local output — survives within a session)
+    If found and the SHA-256 matches the current PDF, use it.
+    Otherwise extract fresh and save to OUTPUT_DIR.
+    """
+    pdf_path = Path(config['pdf_path'])
+    source_dir = Path(config.get('source_dir', '/mnt/project'))
+
+    cached = sanitized_json_path(pdf_path, [source_dir, OUTPUT_DIR])
+
+    if cached:
+        data = json.loads(cached.read_text(encoding='utf-8'))
+        current_hash = hashlib.sha256(pdf_path.read_bytes()).hexdigest()
+        if data['meta']['source_pdf_sha256'] == current_hash:
+            n = data['meta']['total_pages']
+            ts = data['meta']['extracted_at']
+            print(f"  ✅ Loaded cached cleaned text from {cached}")
+            print(f"     ({n} pages, extracted {ts})")
+            return data['meta'], data['pages']
         else:
-            texts.append(f"[MISSING PAGE {p}]")
-    raw = '\n'.join(texts)
-    return clean_pdf_text(raw, chapter.get('title', ''))
+            print(f"  ⚠ Cached text at {cached} has hash mismatch — re-extracting")
+
+    # Extract fresh
+    print(f"  Extracting text from {pdf_path.name}...")
+    meta, pages = extract_and_clean_pdf(pdf_path)
+
+    # Save artifact
+    OUTPUT_DIR.mkdir(exist_ok=True)
+    stem = pdf_path.stem
+    artifact_path = OUTPUT_DIR / f"{stem}-sanitized.json"
+    with open(artifact_path, 'w', encoding='utf-8') as f:
+        json.dump({"meta": meta, "pages": pages}, f, ensure_ascii=False)
+    print(f"  💾 Saved cleaned text → {artifact_path}")
+    print(f"     Add this file to the project to skip extraction next time.")
+
+    return meta, pages
+
+
+def load_pdf_chapter(chapter, cleaned_pages):
+    """Assemble chapter text from pre-cleaned page dict."""
+    parts = []
+    for p in range(chapter['pdf_page_start'], chapter['pdf_page_end'] + 1):
+        page_text = cleaned_pages.get(str(p), {}).get('cleaned', '')
+        if page_text:
+            parts.append(page_text)
+    return '\n'.join(parts)
 
 
 def load_source_chapter(chapter, source_dir):
@@ -696,6 +779,9 @@ def run_pipeline(chapter_filter=None, proofread_only=False):
     print(f"\nProcessing {len(chapters)} chapters...")
     print(f"Source directory: {source_dir}")
 
+    # Step 1: ensure cleaned PDF text (cached or fresh extraction)
+    meta, cleaned_pages = ensure_cleaned_text(config)
+
     all_findings = []
     source_available = 0
     source_total = len([ch for ch in chapters if ch.get('source_file')])
@@ -703,8 +789,8 @@ def run_pipeline(chapter_filter=None, proofread_only=False):
     for ch in chapters:
         print(f"\n  [{ch['id']}] {ch['title']} (PDF pp. {ch['pdf_page_start']}-{ch['pdf_page_end']})")
 
-        # 1. Load PDF text
-        pdf_text = load_pdf_chapter(ch, PDF_TEXT_DIR)
+        # 1. Load PDF text from pre-cleaned pages
+        pdf_text = load_pdf_chapter(ch, cleaned_pages)
         if not pdf_text or len(pdf_text) < 20:
             print(f"    ⚠ No/insufficient PDF text extracted")
             continue
