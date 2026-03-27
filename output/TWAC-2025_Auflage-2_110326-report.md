@@ -1,7 +1,7 @@
 # TWAC Proofreader Report
 
-**Generated:** 2026-03-27 05:33
-**PDF:** `/mnt/user-data/uploads/TWAC-2025_Auflage-2_110326.pdf`
+**Generated:** 2026-03-27 15:24
+**PDF:** `TWAC-2025_Auflage-2_110326.pdf`
 **Source:** `/mnt/project`
 **Total PDF pages:** 130
 **Chapters configured:** 37
@@ -496,7 +496,7 @@ PDF has extra: "3."
 
 **2. 🟡 [WARNING] FORMAT**
 [PDF] Very long unclosed quotation (possible missing close-quote)
-> **PDF:** ...uyama  would have it, an "end of history"—a final social, economic and political system. History doesn't make its own choices, it is the result of human choices, and there will be new choices to ma
+> **PDF:** ...kuyama would have it, an "end of history"—a final social, economic and political system. History doesn't make its own choices, it is the result of human choices, and there will be new choices to ma
 
 **3. 🟡 [WARNING] FORMAT**
 [PDF] Very long unclosed quotation (possible missing close-quote)
@@ -794,7 +794,7 @@ PDF has extra: "9."
 
 **9. ⚪ [INFO] FORMAT**
 [PDF] Unexpected capital letter after comma (possible sentence break error)
-> **PDF:** ... al., 2013; Ewers et al., 2009).  Second, Malthus could not have foreseen the scientific ...
+> **PDF:** ...t al., 2013; Ewers et al., 2009). Second, Malthus could not have foreseen the scientific ...
 
 **10. ⚪ [INFO] FORMAT**
 [PDF] Unexpected capital letter after comma (possible sentence break error)
@@ -1466,7 +1466,7 @@ PDF has extra: "16."
 
 **13. 🟡 [WARNING] FORMAT**
 [PDF] Very long unclosed quotation (possible missing close-quote)
-> **PDF:** ...k" to refer to any "purposeful activity." A further objection is that UBI robs people of the sense of purpose that work provides if they stop working or stop looking  for work. However, the idea of
+> **PDF:** ...k" to refer to any "purposeful activity." A further objection is that UBI robs people of the sense of purpose that work provides if they stop working or stop looking for work. However, the idea of 
 
 **14. 🟡 [WARNING] TYPO**
 [PDF] Possible double-capital typo: "MOs"
@@ -1627,7 +1627,7 @@ source has extra: "ECONOMIC FREEDOM If you were to quit your job right now, coul
 
 **10. 🟡 [WARNING] FORMAT**
 [PDF] Very long unclosed quotation (possible missing close-quote)
-> **PDF:** ...ct  with your service through a program." Given how big a market the city is, I'm confident these services would agree. Eventually we could mandate APIs for all internet services that have more tha
+> **PDF:** ...act with your service through a program." Given how big a market the city is, I'm confident these services would agree. Eventually we could mandate APIs for all internet services that have more tha
 
 **11. 🟡 [WARNING] FORMAT**
 [PDF] Very long unclosed quotation (possible missing close-quote)
@@ -2345,7 +2345,7 @@ Text in online source not found in PDF.
 
 **13. 🟡 [WARNING] FORMAT**
 [PDF] Very long unclosed quotation (possible missing close-quote)
-> **PDF:** ...falls to 0.2 bar ("Cabin Pressurization," 2021). At such a low pressure, it is not just a lack of oxygen that would be fatal, but also decompression sickness  may occur where gases that have been d
+> **PDF:** ...falls to 0.2 bar ("Cabin Pressurization," 2021). At such a low pressure, it is not just a lack of oxygen that would be fatal, but also decompression sickness may occur where gases that have been di
 
 **14. 🟡 [WARNING] FORMAT**
 [PDF] Very long unclosed quotation (possible missing close-quote)
@@ -2840,7 +2840,7 @@ PDF has extra: "yesterday-the-republican-controlled-senate-voted"
 
 **70. ⚪ [INFO] FORMAT**
 [PDF] Unexpected capital letter after comma (possible sentence break error)
-> **PDF:** ...15/06/the-great-decoupling  Berry, S. M., Carlin, B. P., Lee, J. J., & Muller, P. (2010)...
+> **PDF:** ...015/06/the-great-decoupling Berry, S. M., Carlin, B. P., Lee, J. J., & Muller, P. (2010)...
 
 **71. ⚪ [INFO] FORMAT**
 [PDF] Unexpected capital letter after comma (possible sentence break error)
@@ -2880,7 +2880,7 @@ PDF has extra: "yesterday-the-republican-controlled-senate-voted"
 
 **80. ⚪ [INFO] FORMAT**
 [PDF] Unexpected capital letter after comma (possible sentence break error)
-> **PDF:** ..._theory  Crane, J., & Marchese, K. (2015, September 2). 3D opportunity for the supply chain...
+> **PDF:** ...r_theory Crane, J., & Marchese, K. (2015, September 2). 3D opportunity for the supply chain...
 
 **81. ⚪ [INFO] FORMAT**
 [PDF] Unexpected capital letter after comma (possible sentence break error)
@@ -3028,7 +3028,7 @@ PDF has extra: "yesterday-the-republican-controlled-senate-voted"
 
 **117. ⚪ [INFO] FORMAT**
 [PDF] Unexpected capital letter after comma (possible sentence break error)
-> **PDF:** ...earbook%25202001.pdf  Jedlicka, P. (2017, October 24). Revisiting the Quantum Brain Hypot...
+> **PDF:** ...yearbook%25202001.pdf Jedlicka, P. (2017, October 24). Revisiting the Quantum Brain Hypot...
 
 **118. ⚪ [INFO] FORMAT**
 [PDF] Unexpected capital letter after comma (possible sentence break error)
@@ -3168,7 +3168,7 @@ PDF has extra: "yesterday-the-republican-controlled-senate-voted"
 
 **152. ⚪ [INFO] FORMAT**
 [PDF] Unexpected capital letter after comma (possible sentence break error)
-> **PDF:** ...cids-Consumer/  Neuroscience News. (2018, December 3). Man Versus Machine: Who Wins When I...
+> **PDF:** ...Acids-Consumer/ Neuroscience News. (2018, December 3). Man Versus Machine: Who Wins When I...
 
 **153. ⚪ [INFO] FORMAT**
 [PDF] Unexpected capital letter after comma (possible sentence break error)

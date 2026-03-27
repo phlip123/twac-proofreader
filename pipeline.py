@@ -5,11 +5,17 @@ TWAC Proofreader Pipeline
 Automated comparison of preprint PDF against Markdown source files,
 plus standalone proofreading checks on both variants.
 
-Source files are read directly from /mnt/project (or the path set in
-config.json's source_dir field).
+Source Markdown files are read from /mnt/project (or config.json's
+source_dir). The PDF to proofread can be supplied at runtime or
+defaults to the pdf_path in config.json.
+
+All output filenames are derived from the PDF stem:
+    TWAC-2025_Auflage-2_110326.pdf
+      → TWAC-2025_Auflage-2_110326-sanitized.json  (cleaned text cache)
+      → TWAC-2025_Auflage-2_110326-report.md        (proofreading report)
 
 Usage:
-    python3 pipeline.py [--chapter CHAPTER_ID] [--proofread-only]
+    python3 pipeline.py [--pdf PATH] [--chapter CHAPTER_ID] [--proofread-only]
 """
 
 import hashlib
@@ -239,6 +245,102 @@ def load_pdf_chapter(chapter, cleaned_pages):
         if page_text:
             parts.append(page_text)
     return '\n'.join(parts)
+
+
+# ─── Validation ───────────────────────────────────────────────────────────────
+
+def validate_page_count(meta, config):
+    """Compare actual PDF page count against the config's chapter map.
+
+    Returns a list of warning strings (empty if everything matches).
+    """
+    warnings = []
+    actual = meta['total_pages']
+
+    # Find the highest page referenced in the chapter map
+    max_configured = 0
+    for ch in config['chapters']:
+        max_configured = max(max_configured, ch['pdf_page_end'])
+
+    config_total = config.get('total_pdf_pages')
+    if config_total and config_total != actual:
+        warnings.append(
+            f"Config says total_pdf_pages={config_total} but PDF has "
+            f"{actual} pages."
+        )
+    if max_configured > actual:
+        warnings.append(
+            f"Chapter map references PDF page {max_configured} but the PDF "
+            f"only has {actual} pages. The chapter map needs updating."
+        )
+    elif max_configured < actual:
+        gap = actual - max_configured
+        warnings.append(
+            f"PDF has {actual} pages but the chapter map only covers up to "
+            f"page {max_configured} ({gap} unmapped page(s) at the end)."
+        )
+
+    return warnings
+
+
+def verify_chapter_boundaries(chapters, cleaned_pages):
+    """Check whether each chapter's heading text appears near its expected
+    start page. Returns a list of (chapter_id, warning_string) tuples.
+
+    This catches pagination drift when a new proof round adds or removes
+    pages, shifting chapter boundaries relative to the config.
+    """
+    drift_warnings = []
+
+    for ch in chapters:
+        start_page = str(ch['pdf_page_start'])
+        text = cleaned_pages.get(start_page, {}).get('cleaned', '')
+        if not text:
+            drift_warnings.append((
+                ch['id'],
+                f"PDF page {start_page} has no text — expected start of "
+                f"'{ch['title']}'."
+            ))
+            continue
+
+        # Build candidate heading strings to search for
+        candidates = []
+
+        # The chapter title itself (e.g. "Knowledge", "Economic Freedom")
+        title = ch['title']
+        # Strip leading numbering like "1. " or "16. "
+        bare_title = re.sub(r'^\d+\.\s*', '', title)
+        candidates.append(bare_title)
+
+        # For part intro pages, look for "PART I" etc.
+        if title.startswith('Part '):
+            candidates.append(title.split(':')[0])  # "Part I", "Part IV"
+
+        # Also try the source_section value if present
+        section = ch.get('source_section')
+        if section:
+            candidates.append(section)
+
+        # Check if any candidate appears in the page text (case-insensitive)
+        text_lower = text.lower()
+        found = any(c.lower() in text_lower for c in candidates)
+
+        if not found:
+            # Also check the next page (heading might land on the recto
+            # side of the spread when start_page is the verso)
+            next_page = str(int(start_page) + 1)
+            next_text = cleaned_pages.get(next_page, {}).get('cleaned', '')
+            found = any(c.lower() in next_text.lower() for c in candidates)
+
+        if not found:
+            drift_warnings.append((
+                ch['id'],
+                f"'{bare_title}' not found on PDF page {start_page} "
+                f"(or {int(start_page)+1}). Chapter boundary may have "
+                f"shifted — check page map."
+            ))
+
+    return drift_warnings
 
 
 def load_source_chapter(chapter, source_dir):
@@ -641,24 +743,35 @@ KNOWN_ISSUES = [
 # ─── Report Generator ────────────────────────────────────────────────────────
 
 def generate_report(all_findings, config, source_coverage, output_path,
-                    known_issues=None):
+                    known_issues=None, pdf_meta=None, drift_warnings=None):
     """Generate a Markdown report from all findings."""
     now = datetime.now().strftime("%Y-%m-%d %H:%M")
     known_issues = known_issues or []
+    drift_warnings = drift_warnings or []
+
+    # Use runtime metadata if available, fall back to config
+    pdf_name = pdf_meta['source_pdf'] if pdf_meta else config.get('pdf_path', '?')
+    total_pages = pdf_meta['total_pages'] if pdf_meta else config.get('total_pdf_pages', '?')
+    source_dir = config.get('source_dir', '/mnt/project')
 
     lines = [
         f"# TWAC Proofreader Report",
         f"",
         f"**Generated:** {now}",
-        f"**PDF:** `{config['pdf_path']}`",
-        f"**Source:** `{config.get('source_dir', '/mnt/project')}`",
-        f"**Total PDF pages:** {config['total_pdf_pages']}",
+        f"**PDF:** `{pdf_name}`",
+        f"**Source:** `{source_dir}`",
+        f"**Total PDF pages:** {total_pages}",
         f"**Chapters configured:** {len(config['chapters'])}",
         f"**Source files available:** {source_coverage['available']}/{source_coverage['total']}",
         f"",
-        f"---",
-        f"",
     ]
+
+    # Page count / drift warnings
+    if drift_warnings:
+        lines.append(f"**⚠ {len(drift_warnings)} validation warning(s)** — see below.")
+        lines.append("")
+
+    lines.extend(["---", ""])
 
     # Summary statistics
     by_severity = defaultdict(int)
@@ -680,6 +793,16 @@ def generate_report(all_findings, config, source_coverage, output_path,
     for cat in sorted(by_category.keys()):
         lines.append(f"| {cat} | {by_category[cat]} |")
     lines.append("")
+
+    # Validation warnings (page count mismatch, chapter boundary drift)
+    if drift_warnings:
+        lines.append("## Validation Warnings\n")
+        lines.append("The following issues were detected when validating the chapter "
+                      "map against the current PDF. These may indicate that the "
+                      "chapter-to-page mapping in `config.json` needs updating.\n")
+        for i, w in enumerate(drift_warnings, 1):
+            lines.append(f"{i}. ⚠ {w}")
+        lines.append("")
 
     # Source coverage
     source_dir = Path(config.get('source_dir', '/mnt/project'))
@@ -760,15 +883,32 @@ def generate_report(all_findings, config, source_coverage, output_path,
 
 # ─── Main Pipeline ────────────────────────────────────────────────────────────
 
-def run_pipeline(chapter_filter=None, proofread_only=False):
-    """Execute the full proofreading pipeline."""
+def run_pipeline(pdf_path=None, chapter_filter=None, proofread_only=False):
+    """Execute the full proofreading pipeline.
+
+    Args:
+        pdf_path: Path to the PDF to proofread. If None, uses config's
+                  pdf_path as a fallback.
+        chapter_filter: If set, only process this chapter ID.
+        proofread_only: If True, skip source comparison.
+    """
     print("=" * 60)
     print("TWAC Proofreader Pipeline")
     print("=" * 60)
 
-    # Load config
+    # Load config (template — chapter map and source locations)
     config = json.loads(CONFIG_PATH.read_text())
     source_dir = Path(config.get('source_dir', '/mnt/project'))
+
+    # Resolve PDF path: CLI arg overrides config
+    if pdf_path:
+        config['pdf_path'] = str(pdf_path)
+    pdf_path = Path(config['pdf_path'])
+    if not pdf_path.exists():
+        print(f"ERROR: PDF not found: {pdf_path}")
+        sys.exit(1)
+    pdf_stem = pdf_path.stem
+
     chapters = config['chapters']
     if chapter_filter:
         chapters = [ch for ch in chapters if ch['id'] == chapter_filter]
@@ -776,11 +916,34 @@ def run_pipeline(chapter_filter=None, proofread_only=False):
             print(f"ERROR: Chapter '{chapter_filter}' not found in config.")
             sys.exit(1)
 
-    print(f"\nProcessing {len(chapters)} chapters...")
+    print(f"\nPDF: {pdf_path.name}")
     print(f"Source directory: {source_dir}")
+    print(f"Chapters: {len(chapters)}")
 
-    # Step 1: ensure cleaned PDF text (cached or fresh extraction)
+    # ── Step 1: ensure cleaned PDF text (cached or fresh extraction) ──
+
     meta, cleaned_pages = ensure_cleaned_text(config)
+
+    # ── Step 2: validate page count against chapter map ──
+
+    all_drift_warnings = []
+
+    page_warnings = validate_page_count(meta, config)
+    for w in page_warnings:
+        print(f"  ⚠ {w}")
+    all_drift_warnings.extend(page_warnings)
+
+    # ── Step 3: verify chapter boundaries ──
+
+    boundary_warnings = verify_chapter_boundaries(chapters, cleaned_pages)
+    for ch_id, w in boundary_warnings:
+        print(f"  ⚠ [{ch_id}] {w}")
+        all_drift_warnings.append(f"[{ch_id}] {w}")
+
+    if not all_drift_warnings:
+        print(f"  ✅ Chapter map validated — all {len(chapters)} boundaries confirmed.")
+
+    # ── Step 4: run proofreading and comparison ──
 
     all_findings = []
     source_available = 0
@@ -789,20 +952,20 @@ def run_pipeline(chapter_filter=None, proofread_only=False):
     for ch in chapters:
         print(f"\n  [{ch['id']}] {ch['title']} (PDF pp. {ch['pdf_page_start']}-{ch['pdf_page_end']})")
 
-        # 1. Load PDF text from pre-cleaned pages
+        # Load PDF text from pre-cleaned pages
         pdf_text = load_pdf_chapter(ch, cleaned_pages)
         if not pdf_text or len(pdf_text) < 20:
             print(f"    ⚠ No/insufficient PDF text extracted")
             continue
         print(f"    PDF text: {len(pdf_text)} chars")
 
-        # 2. Run proofreading on PDF text
+        # Run proofreading on PDF text
         proof_findings = proofread_text(pdf_text, ch, "PDF")
         all_findings.extend(proof_findings)
         if proof_findings:
             print(f"    Proofreading (PDF): {len(proof_findings)} findings")
 
-        # 3. Load source text and compare
+        # Load source text and compare
         if not proofread_only:
             source_text = load_source_chapter(ch, source_dir)
             if source_text and len(source_text) > 50:
@@ -824,12 +987,17 @@ def run_pipeline(chapter_filter=None, proofread_only=False):
                 if ch.get('source_file'):
                     print(f"    ⚠ No source text available for comparison")
 
-    # Generate report
+    # ── Generate report (filename derived from PDF stem) ──
+
     OUTPUT_DIR.mkdir(exist_ok=True)
-    report_path = OUTPUT_DIR / "proofreading_report.md"
+    report_path = OUTPUT_DIR / f"{pdf_stem}-report.md"
     coverage = {'available': source_available, 'total': source_total}
-    report = generate_report(all_findings, config, coverage, report_path,
-                             known_issues=KNOWN_ISSUES)
+    report = generate_report(
+        all_findings, config, coverage, report_path,
+        known_issues=KNOWN_ISSUES,
+        pdf_meta=meta,
+        drift_warnings=all_drift_warnings,
+    )
 
     total_count = len(all_findings) + len(KNOWN_ISSUES)
     print(f"\n{'=' * 60}")
@@ -839,6 +1007,7 @@ def run_pipeline(chapter_filter=None, proofread_only=False):
     print(f"  Queries: {sum(1 for f in all_findings if f.severity == 'QUERY')}")
     print(f"  Info: {sum(1 for f in all_findings if f.severity == 'INFO')}")
     print(f"  Previously identified: {len(KNOWN_ISSUES)}")
+    print(f"  Validation warnings: {len(all_drift_warnings)}")
     print(f"  Source coverage: {source_available}/{source_total} chapters")
     print(f"\nReport: {report_path}")
     print("=" * 60)
@@ -849,11 +1018,20 @@ def run_pipeline(chapter_filter=None, proofread_only=False):
 if __name__ == '__main__':
     chapter_filter = None
     proofread_only = False
+    pdf_path = None
 
     for arg in sys.argv[1:]:
         if arg == '--proofread-only':
             proofread_only = True
         elif arg.startswith('--chapter='):
             chapter_filter = arg.split('=', 1)[1]
+        elif arg.startswith('--pdf='):
+            pdf_path = arg.split('=', 1)[1]
+        elif arg.startswith('--pdf'):
+            # Handle --pdf /path/to/file (space-separated)
+            idx = sys.argv.index(arg)
+            if idx + 1 < len(sys.argv):
+                pdf_path = sys.argv[idx + 1]
 
-    run_pipeline(chapter_filter, proofread_only)
+    run_pipeline(pdf_path=pdf_path, chapter_filter=chapter_filter,
+                 proofread_only=proofread_only)
