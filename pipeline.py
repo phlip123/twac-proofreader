@@ -34,78 +34,36 @@ BASE_DIR = Path(__file__).parent
 CONFIG_PATH = BASE_DIR / "config.json"
 OUTPUT_DIR = BASE_DIR / "output"
 
-# ─── Text Cleaning ───────────────────────────────────────────────────────────
+# ─── Text Cleaning & Normalization ────────────────────────────────────────────
 
-RUNNING_HEADER_PATTERNS = [
-    # Verso (left/even): "NN | THE WORLD AFTER CAPITAL"
-    r'^\d{1,3}\s*\|?\s*THE WORLD AFTER CAPITAL\b',
-    # Recto (right/odd): "CHAPTER TITLE | NN"
-    r'^[A-Z][A-Z\s:]+\|\s*\d{1,3}\s*$',
-    # Standalone page numbers at start of extracted text
-    r'^\s*\d{1,3}\s*$',
-    # Combined header line from spread extraction (e.g. "12 THE WORLD AFTER CAPITAL INTRODUCTION 13")
-    r'^\d{1,3}\s+THE WORLD AFTER CAPITAL\b.*',
-    # Combined form without leading number (e.g. "THE WORLD AFTER CAPITAL INTRODUCTION")
-    r'^THE WORLD AFTER CAPITAL\s+[A-Z]',
-    # Chapter title headers in ALL CAPS (recto headers without page number)
-    r'^(?:PREFACE|ORIGINAL PREFACE|INTRODUCTION|DIGITAL TECH\s*NO\s*LOGY|KNOWLEDGE|OPTIMISM|CHOICES|HUMANISM|SCARCITY|HISTORY|PLAN OF ATTACK|NEEDS|POPULATION|CAPITAL|ATTENTION|MISALLOCATION|TRAPPED|LIMITS OF CAPITALISM|POWER OF KNOWLEDGE|ECONOMIC FREEDOM|INFORMATIONAL FREEDOM|PSYCHOLOGICAL FREEDOM|GROWING MINDFULNESS|FIGHTING THE CLIMATE CRISIS|DEFENDING DEMOCRACY|FOSTERING DECENTRALIZATION|IMPROVING LEARNING|PROMOTING AND LIVING HUMANISM|CONCLUSION|ACKNOWLEDGMENTS|APPENDIX|REFERENCES)\s*\|?\s*\d{0,3}\s*$',
-]
+# Running header patterns (matched against individual column lines)
+RUNNING_HEADER_RE = re.compile(
+    r'^\d{1,3}\s+THE WORLD AFTER CAPITAL$'      # verso: "12 THE WORLD AFTER CAPITAL"
+    r'|^THE WORLD AFTER CAPITAL$'                # verso variant
+    r'|^[A-Z][A-Z\s:]+\d{1,3}$'                 # recto: "INTRODUCTION 13"
+    r'|^\d{1,3}$'                                # bare page number
+)
 
-def clean_pdf_text(raw_text, chapter_title=""):
-    """Clean extracted PDF text: remove headers, rejoin hyphens, normalize."""
-    lines = raw_text.split('\n')
-    cleaned = []
 
-    for line in lines:
-        stripped = line.strip()
-        if not stripped:
-            cleaned.append('')
-            continue
-
-        # Remove running headers
-        is_header = False
-        for pat in RUNNING_HEADER_PATTERNS:
-            if re.match(pat, stripped):
-                is_header = True
-                break
-
-        # Also remove lines that are just page numbers
-        if re.match(r'^\d{1,3}$', stripped):
-            is_header = True
-
-        # Remove lines that look like "NN CHAPTER_TITLE NN" (spread headers)
-        if re.match(r'^\d{1,3}\s+[A-Z]{2,}.*\d{1,3}$', stripped):
-            is_header = True
-
-        if not is_header:
-            cleaned.append(stripped)
-
-    text = '\n'.join(cleaned)
-
-    # Rejoin hyphenated line breaks (e.g., "cap-\nital" → "capital")
-    text = re.sub(r'(\w)-\s*\n\s*(\w)', r'\1\2', text)
-
-    # Rejoin hyphenated words split with spaces (e.g., "per - son" → "person")
-    text = re.sub(r'(\w)\s*-\s*\n\s*(\w)', r'\1\2', text)
-    text = re.sub(r'(\w[a-z])\s+-\s+([a-z]\w)', r'\1\2', text)
-
-    # Rejoin soft hyphens from PDF
-    text = re.sub(r'(\w)\xad\s*(\w)', r'\1\2', text)
-
-    # Rejoin InDesign discretionary hyphens (shy hyphens)
-    text = re.sub(r'(\w)\u00ad\s*(\w)', r'\1\2', text)
-
-    # Normalize whitespace
-    text = re.sub(r'[ \t]+', ' ', text)
-    text = re.sub(r'\n{3,}', '\n\n', text)
-
-    # Normalize quotes and dashes
+def _normalize_typography(text):
+    """Normalize quotes, dashes, and whitespace to plain ASCII equivalents."""
     text = text.replace('\u2018', "'").replace('\u2019', "'")
     text = text.replace('\u201c', '"').replace('\u201d', '"')
     text = text.replace('\u2013', '-').replace('\u2014', '—')
-    text = text.replace('\u00a0', ' ')  # non-breaking space
+    text = text.replace('\u00a0', ' ')
+    text = re.sub(r'[ \t]+', ' ', text)
+    return text
 
-    return text.strip()
+
+def _rejoin_hyphens(text):
+    """Rejoin words split by end-of-line hyphens."""
+    # word-\n  continuation  →  wordcontinuation
+    text = re.sub(r'(\w)-\s*\n\s*(\w)', r'\1\2', text)
+    # word - continuation (spaced hyphen from extraction artifacts)
+    text = re.sub(r'(\w[a-z])\s+-\s+([a-z]\w)', r'\1\2', text)
+    # soft hyphens
+    text = re.sub(r'(\w)[\xad\u00ad]\s*(\w)', r'\1\2', text)
+    return text
 
 
 def clean_markdown_text(raw_text):
@@ -138,17 +96,205 @@ def clean_markdown_text(raw_text):
     text = re.sub(r'^---+\s*$', '', text, flags=re.MULTILINE)
 
     # Normalize whitespace and typography
-    text = re.sub(r'[ \t]+', ' ', text)
+    text = _normalize_typography(text)
     text = re.sub(r'\n{3,}', '\n\n', text)
-    text = text.replace('\u2018', "'").replace('\u2019', "'")
-    text = text.replace('\u201c', '"').replace('\u201d', '"')
-    text = text.replace('\u2013', '-').replace('\u2014', '—')
-    text = text.replace('\u00a0', ' ')
 
     return text.strip()
 
 
-# ─── PDF Extraction & Caching ─────────────────────────────────────────────────
+# ─── pdfplumber Column Extraction ─────────────────────────────────────────────
+
+def _find_gutter(pdf):
+    """Find the x-coordinate of the gutter between left and right columns.
+
+    Samples body text pages to find the consistent gutter position.
+    Falls back to page.width / 2 if detection fails.
+    """
+    # Sample character x-positions from several body text pages
+    # (pages in the middle of the book are most reliable)
+    page_width = pdf.pages[0].width
+    sample_pages = [p for p in range(10, min(50, len(pdf.pages)))]
+    if not sample_pages:
+        return page_width / 2
+
+    all_x0 = []
+    for idx in sample_pages[:10]:
+        for c in pdf.pages[idx].chars:
+            all_x0.append(round(c['x0']))
+
+    if not all_x0:
+        return page_width / 2
+
+    # Find the largest gap in x-positions
+    x_vals = sorted(set(all_x0))
+    max_gap = 0
+    split_x = page_width / 2
+    for i in range(1, len(x_vals)):
+        gap = x_vals[i] - x_vals[i - 1]
+        if gap > max_gap:
+            max_gap = gap
+            split_x = (x_vals[i - 1] + x_vals[i]) / 2
+
+    # Sanity check: gutter should be near the middle of the page
+    if abs(split_x - page_width / 2) > page_width * 0.2:
+        return page_width / 2
+
+    return split_x
+
+
+def _extract_column(column_page, hanging_indent=False):
+    """Extract paragraph-aware text from a single column (half-spread).
+
+    Uses character-level x0 positions to detect paragraph boundaries:
+      - Normal mode: lines indented +10–20pt from body margin = paragraph start
+      - Hanging-indent mode (References): lines outdented -10–20pt = new entry
+
+    Returns cleaned text with \\n\\n between paragraphs.
+    """
+    from collections import defaultdict, Counter
+
+    chars = column_page.chars
+    if not chars:
+        return ""
+
+    # ── Group characters into lines by y-coordinate ──
+    lines_by_top = defaultdict(list)
+    for c in chars:
+        lines_by_top[round(c['top'])].append(c)
+
+    # ── Determine body margin (most common first-char x0) ──
+    x0_per_line = {}
+    for top in sorted(lines_by_top.keys()):
+        chs = sorted(lines_by_top[top], key=lambda c: c['x0'])
+        x0_per_line[top] = round(chs[0]['x0'], 1)
+
+    x0_counts = Counter(x0_per_line.values())
+    body_x0 = x0_counts.most_common(1)[0][0]
+
+    # ── Get clean text lines from extract_text() ──
+    text = column_page.extract_text()
+    if not text:
+        return ""
+    text_lines = text.split('\n')
+
+    # ── Build indent map keyed by char-line top ──
+    sorted_tops = sorted(lines_by_top.keys())
+
+    # ── Match text lines to char lines via content similarity ──
+    # (handles the off-by-one issue when extract_text merges header lines)
+    indent_for_text_line = [0.0] * len(text_lines)
+    ti = 0
+    for top in sorted_tops:
+        if ti >= len(text_lines):
+            break
+        indent = x0_per_line[top] - body_x0
+        # Check if this char-line's first few chars match the text line
+        chs = sorted(lines_by_top[top], key=lambda c: c['x0'])
+        char_preview = ''.join(c['text'] for c in chs[:8]).replace(' ', '')
+        text_preview = text_lines[ti][:16].replace(' ', '')
+        if char_preview and text_preview and char_preview[:5] in text_preview[:10]:
+            indent_for_text_line[ti] = indent
+            ti += 1
+        else:
+            # Char line didn't match — possibly a merged header; skip it
+            pass
+
+    # ── Strip running headers (first line if it matches pattern) ──
+    result_lines = []
+    for i, line in enumerate(text_lines):
+        stripped = line.strip()
+        if not stripped:
+            continue
+
+        # Running header detection
+        if i < 2 and RUNNING_HEADER_RE.match(stripped):
+            continue
+
+        indent = indent_for_text_line[i] if i < len(indent_for_text_line) else 0.0
+
+        # ── Paragraph boundary detection ──
+        is_para_break = False
+        if hanging_indent:
+            # References: entry starts are OUTDENTED (indent < -8)
+            if indent < -8:
+                is_para_break = True
+        else:
+            # Normal body text: paragraph starts are INDENTED (+10 to +20)
+            if 8 < indent < 25:
+                is_para_break = True
+
+        # Large offsets (>50pt) are centred/display elements — also break
+        if abs(indent) > 50 and i > 0:
+            is_para_break = True
+
+        if is_para_break and result_lines and result_lines[-1] != '':
+            result_lines.append('')  # blank line = paragraph separator
+
+        result_lines.append(stripped)
+
+    # Rejoin into text, then clean
+    raw = '\n'.join(result_lines)
+    raw = _rejoin_hyphens(raw)
+    raw = _normalize_typography(raw)
+    # Collapse runs of blank lines to exactly one (paragraph break)
+    raw = re.sub(r'\n{3,}', '\n\n', raw)
+    return raw.strip()
+
+
+def extract_and_clean_pdf(pdf_path, config=None):
+    """Extract text from every page of the PDF using pdfplumber.
+
+    Each PDF page (a two-page spread) is split into left and right columns.
+    Paragraph boundaries are detected via first-line indent analysis.
+    The References section uses hanging-indent detection (reversed logic).
+
+    Returns (meta_dict, pages_dict) where pages_dict is keyed by PDF page
+    number as a string, each value being {"left": "...", "right": "..."}.
+    """
+    import pdfplumber
+
+    pdf_path = Path(pdf_path)
+    sha = hashlib.sha256(pdf_path.read_bytes()).hexdigest()
+
+    # Determine which PDF pages use hanging indent (References)
+    hanging_pages = set()
+    if config:
+        for ch in config.get('chapters', []):
+            if ch['id'] == 'references':
+                for p in range(ch['pdf_page_start'], ch['pdf_page_end'] + 1):
+                    hanging_pages.add(p)
+
+    pdf = pdfplumber.open(str(pdf_path))
+    gutter = _find_gutter(pdf)
+    pages = {}
+
+    for i, page in enumerate(pdf.pages, 1):
+        hanging = i in hanging_pages
+
+        left_crop = page.crop((0, 0, gutter, page.height))
+        right_crop = page.crop((gutter, 0, page.width, page.height))
+
+        left_text = _extract_column(left_crop, hanging_indent=hanging)
+        right_text = _extract_column(right_crop, hanging_indent=hanging)
+
+        pages[str(i)] = {
+            "left": left_text,
+            "right": right_text,
+        }
+
+    pdf.close()
+
+    meta = {
+        "source_pdf": pdf_path.name,
+        "source_pdf_sha256": sha,
+        "total_pages": len(pdf.pages),
+        "extracted_at": datetime.now(timezone.utc).isoformat(),
+        "extractor": "pdfplumber column-split + indent paragraph detection",
+    }
+    return meta, pages
+
+
+# ─── Caching ──────────────────────────────────────────────────────────────────
 
 def sanitized_json_path(pdf_path, search_dirs):
     """Derive the sanitized-JSON filename from the PDF name and find it.
@@ -159,40 +305,13 @@ def sanitized_json_path(pdf_path, search_dirs):
     Searches each directory in search_dirs in order and returns the first
     match, or None if not found anywhere.
     """
-    stem = Path(pdf_path).stem  # e.g. "TWAC-2025_Auflage-2_110326"
+    stem = Path(pdf_path).stem
     filename = f"{stem}-sanitized.json"
     for d in search_dirs:
         candidate = Path(d) / filename
         if candidate.exists():
             return candidate
     return None
-
-
-def extract_and_clean_pdf(pdf_path):
-    """Extract text from every page of the PDF and clean it.
-
-    Returns (meta_dict, pages_dict) where pages_dict is keyed by
-    page number as a string, each value being {"cleaned": "..."}.
-    """
-    from pypdf import PdfReader
-
-    pdf_path = Path(pdf_path)
-    sha = hashlib.sha256(pdf_path.read_bytes()).hexdigest()
-    reader = PdfReader(str(pdf_path))
-
-    pages = {}
-    for i, page in enumerate(reader.pages, 1):
-        raw = page.extract_text() or ""
-        pages[str(i)] = {"cleaned": clean_pdf_text(raw)}
-
-    meta = {
-        "source_pdf": pdf_path.name,
-        "source_pdf_sha256": sha,
-        "total_pages": len(reader.pages),
-        "extracted_at": datetime.now(timezone.utc).isoformat(),
-        "extractor": "pypdf + clean_pdf_text",
-    }
-    return meta, pages
 
 
 def ensure_cleaned_text(config):
@@ -223,7 +342,7 @@ def ensure_cleaned_text(config):
 
     # Extract fresh
     print(f"  Extracting text from {pdf_path.name}...")
-    meta, pages = extract_and_clean_pdf(pdf_path)
+    meta, pages = extract_and_clean_pdf(pdf_path, config)
 
     # Save artifact
     OUTPUT_DIR.mkdir(exist_ok=True)
@@ -237,14 +356,28 @@ def ensure_cleaned_text(config):
     return meta, pages
 
 
+# ─── Chapter Loading (book-page-to-column mapping) ───────────────────────────
+
 def load_pdf_chapter(chapter, cleaned_pages):
-    """Assemble chapter text from pre-cleaned page dict."""
+    """Assemble chapter text from pre-cleaned page columns.
+
+    Uses the book page range (book_page_start..book_page_end) to select
+    exact columns from the spread-based extraction:
+        book_page N  →  PDF page (N // 2) + 1,
+                        "left" column if N is even, "right" if odd.
+
+    This eliminates page-boundary bleed: each chapter gets only the
+    columns that belong to its book page range.
+    """
     parts = []
-    for p in range(chapter['pdf_page_start'], chapter['pdf_page_end'] + 1):
-        page_text = cleaned_pages.get(str(p), {}).get('cleaned', '')
-        if page_text:
-            parts.append(page_text)
-    return '\n'.join(parts)
+    for bp in range(chapter['book_page_start'], chapter['book_page_end'] + 1):
+        pdf_page = (bp // 2) + 1
+        column = 'left' if bp % 2 == 0 else 'right'
+        page_data = cleaned_pages.get(str(pdf_page), {})
+        col_text = page_data.get(column, '')
+        if col_text:
+            parts.append(col_text)
+    return '\n\n'.join(parts)
 
 
 # ─── Validation ───────────────────────────────────────────────────────────────
@@ -283,6 +416,14 @@ def validate_page_count(meta, config):
     return warnings
 
 
+def _get_full_page_text(cleaned_pages, pdf_page):
+    """Get concatenated left+right text for a PDF page (for validation)."""
+    page_data = cleaned_pages.get(str(pdf_page), {})
+    left = page_data.get('left', '')
+    right = page_data.get('right', '')
+    return f"{left}\n{right}"
+
+
 def verify_chapter_boundaries(chapters, cleaned_pages):
     """Check whether each chapter's heading text appears near its expected
     start page. Returns a list of (chapter_id, warning_string) tuples.
@@ -293,9 +434,9 @@ def verify_chapter_boundaries(chapters, cleaned_pages):
     drift_warnings = []
 
     for ch in chapters:
-        start_page = str(ch['pdf_page_start'])
-        text = cleaned_pages.get(start_page, {}).get('cleaned', '')
-        if not text:
+        start_page = ch['pdf_page_start']
+        text = _get_full_page_text(cleaned_pages, start_page)
+        if not text.strip():
             drift_warnings.append((
                 ch['id'],
                 f"PDF page {start_page} has no text — expected start of "
@@ -326,17 +467,15 @@ def verify_chapter_boundaries(chapters, cleaned_pages):
         found = any(c.lower() in text_lower for c in candidates)
 
         if not found:
-            # Also check the next page (heading might land on the recto
-            # side of the spread when start_page is the verso)
-            next_page = str(int(start_page) + 1)
-            next_text = cleaned_pages.get(next_page, {}).get('cleaned', '')
+            # Also check the next page
+            next_text = _get_full_page_text(cleaned_pages, start_page + 1)
             found = any(c.lower() in next_text.lower() for c in candidates)
 
         if not found:
             drift_warnings.append((
                 ch['id'],
                 f"'{bare_title}' not found on PDF page {start_page} "
-                f"(or {int(start_page)+1}). Chapter boundary may have "
+                f"(or {start_page + 1}). Chapter boundary may have "
                 f"shifted — check page map."
             ))
 
