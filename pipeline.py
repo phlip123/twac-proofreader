@@ -142,6 +142,50 @@ def _find_gutter(pdf):
     return split_x
 
 
+def _detect_pdf_layout(pdf, spread_width_threshold=500):
+    """Detect whether pages are single book pages or spread pages.
+
+    Returns a tuple (layout_mode, median_width):
+      - layout_mode = "single_page" when median width is below threshold
+      - layout_mode = "spread" when median width is above/equal threshold
+    """
+    widths = [p.width for p in pdf.pages if p.width]
+    if not widths:
+        return "spread", 0.0
+
+    sorted_widths = sorted(widths)
+    median_width = sorted_widths[len(sorted_widths) // 2]
+    mode = "single_page" if median_width < spread_width_threshold else "spread"
+    return mode, median_width
+
+
+def _collect_pypdf_dimensions(pdf_path, sample_size=3):
+    """Collect page dimensions from pypdf for cross-library diagnostics."""
+    try:
+        from pypdf import PdfReader
+    except Exception:
+        return {"available": False, "reason": "pypdf import failed", "samples": []}
+
+    try:
+        reader = PdfReader(str(pdf_path))
+    except Exception as exc:
+        return {"available": False, "reason": f"pypdf open failed: {exc}", "samples": []}
+
+    samples = []
+    for i, page in enumerate(reader.pages[:sample_size], 1):
+        media = page.mediabox
+        crop = page.cropbox
+        samples.append({
+            "page": i,
+            "mediabox_width": float(media.width),
+            "mediabox_height": float(media.height),
+            "cropbox_width": float(crop.width),
+            "cropbox_height": float(crop.height),
+        })
+
+    return {"available": True, "reason": None, "samples": samples}
+
+
 def _extract_column(column_page, hanging_indent=False):
     """Extract paragraph-aware text from a single column (half-spread).
 
@@ -244,12 +288,15 @@ def _extract_column(column_page, hanging_indent=False):
 def extract_and_clean_pdf(pdf_path, config=None):
     """Extract text from every page of the PDF using pdfplumber.
 
-    Each PDF page (a two-page spread) is split into left and right columns.
+    Spread PDFs are split into left/right columns. Single-page PDFs are
+    extracted as a single text block per page.
     Paragraph boundaries are detected via first-line indent analysis.
     The References section uses hanging-indent detection (reversed logic).
 
     Returns (meta_dict, pages_dict) where pages_dict is keyed by PDF page
-    number as a string, each value being {"left": "...", "right": "..."}.
+    number as a string:
+      - spread mode: {"left": "...", "right": "..."}
+      - single-page mode: {"text": "..."}
     """
     import pdfplumber
 
@@ -265,31 +312,41 @@ def extract_and_clean_pdf(pdf_path, config=None):
                     hanging_pages.add(p)
 
     pdf = pdfplumber.open(str(pdf_path))
-    gutter = _find_gutter(pdf)
+    layout_mode, median_width = _detect_pdf_layout(pdf)
+    gutter = _find_gutter(pdf) if layout_mode == "spread" else None
     pages = {}
 
     for i, page in enumerate(pdf.pages, 1):
         hanging = i in hanging_pages
+        if layout_mode == "spread":
+            left_crop = page.crop((0, 0, gutter, page.height))
+            right_crop = page.crop((gutter, 0, page.width, page.height))
 
-        left_crop = page.crop((0, 0, gutter, page.height))
-        right_crop = page.crop((gutter, 0, page.width, page.height))
+            left_text = _extract_column(left_crop, hanging_indent=hanging)
+            right_text = _extract_column(right_crop, hanging_indent=hanging)
+            pages[str(i)] = {
+                "left": left_text,
+                "right": right_text,
+            }
+        else:
+            full_text = _extract_column(page, hanging_indent=hanging)
+            pages[str(i)] = {"text": full_text}
 
-        left_text = _extract_column(left_crop, hanging_indent=hanging)
-        right_text = _extract_column(right_crop, hanging_indent=hanging)
-
-        pages[str(i)] = {
-            "left": left_text,
-            "right": right_text,
-        }
-
+    total_pages = len(pdf.pages)
+    pypdf_dims = _collect_pypdf_dimensions(pdf_path)
     pdf.close()
 
     meta = {
         "source_pdf": pdf_path.name,
         "source_pdf_sha256": sha,
-        "total_pages": len(pdf.pages),
+        "total_pages": total_pages,
+        "layout_mode": layout_mode,
+        "median_page_width": median_width,
+        "spread_width_threshold": 500,
+        "detected_gutter_x": gutter,
+        "pypdf_dimensions": pypdf_dims,
         "extracted_at": datetime.now(timezone.utc).isoformat(),
-        "extractor": "pdfplumber column-split + indent paragraph detection",
+        "extractor": "pdfplumber adaptive layout + indent paragraph detection",
     }
     return meta, pages
 
@@ -358,25 +415,47 @@ def ensure_cleaned_text(config):
 
 # ─── Chapter Loading (book-page-to-column mapping) ───────────────────────────
 
-def load_pdf_chapter(chapter, cleaned_pages):
+def load_pdf_chapter(chapter, cleaned_pages, meta=None, config=None):
     """Assemble chapter text from pre-cleaned page columns.
 
-    Uses the book page range (book_page_start..book_page_end) to select
-    exact columns from the spread-based extraction:
-        book_page N  →  PDF page (N // 2) + 1,
-                        "left" column if N is even, "right" if odd.
+    Spread mode:
+        book_page N -> PDF page (N // 2) + 1
+        even N -> left column, odd N -> right column
 
-    This eliminates page-boundary bleed: each chapter gets only the
-    columns that belong to its book page range.
+    Single-page mode:
+        book_page N -> PDF page N - book_to_pdf_offset
+        where offset is derived from chapter config pairs.
     """
+    layout_mode = (meta or {}).get('layout_mode', 'spread')
+    book_to_pdf_offset = None
+    if layout_mode == 'single_page' and config:
+        offsets = []
+        for ch in config.get('chapters', []):
+            offsets.append(ch['book_page_start'] - ch['pdf_page_start'])
+        if offsets:
+            # Use the most common offset across chapter map.
+            counts = defaultdict(int)
+            for off in offsets:
+                counts[off] += 1
+            book_to_pdf_offset = max(counts.items(), key=lambda kv: kv[1])[0]
+
     parts = []
     for bp in range(chapter['book_page_start'], chapter['book_page_end'] + 1):
-        pdf_page = (bp // 2) + 1
-        column = 'left' if bp % 2 == 0 else 'right'
-        page_data = cleaned_pages.get(str(pdf_page), {})
-        col_text = page_data.get(column, '')
-        if col_text:
-            parts.append(col_text)
+        if layout_mode == 'single_page':
+            if book_to_pdf_offset is None:
+                continue
+            pdf_page = bp - book_to_pdf_offset
+            page_data = cleaned_pages.get(str(pdf_page), {})
+            page_text = page_data.get('text', '')
+            if page_text:
+                parts.append(page_text)
+        else:
+            pdf_page = (bp // 2) + 1
+            column = 'left' if bp % 2 == 0 else 'right'
+            page_data = cleaned_pages.get(str(pdf_page), {})
+            col_text = page_data.get(column, '')
+            if col_text:
+                parts.append(col_text)
     return '\n\n'.join(parts)
 
 
@@ -419,6 +498,8 @@ def validate_page_count(meta, config):
 def _get_full_page_text(cleaned_pages, pdf_page):
     """Get concatenated left+right text for a PDF page (for validation)."""
     page_data = cleaned_pages.get(str(pdf_page), {})
+    if 'text' in page_data:
+        return page_data.get('text', '')
     left = page_data.get('left', '')
     right = page_data.get('right', '')
     return f"{left}\n{right}"
@@ -1092,7 +1173,7 @@ def run_pipeline(pdf_path=None, chapter_filter=None, proofread_only=False):
         print(f"\n  [{ch['id']}] {ch['title']} (PDF pp. {ch['pdf_page_start']}-{ch['pdf_page_end']})")
 
         # Load PDF text from pre-cleaned pages
-        pdf_text = load_pdf_chapter(ch, cleaned_pages)
+        pdf_text = load_pdf_chapter(ch, cleaned_pages, meta=meta, config=config)
         if not pdf_text or len(pdf_text) < 20:
             print(f"    ⚠ No/insufficient PDF text extracted")
             continue
