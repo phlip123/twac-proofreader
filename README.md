@@ -6,35 +6,87 @@ Automated pipeline to compare the preprint PDF of *The World After Capital* (2nd
 
 ```
 twac-proofreader/
-├── README.md           ← This file
-├── config.json         ← Chapter-to-page mapping (37 chapters)
-├── pipeline.py         ← Main pipeline script
-├── pdf_text/           ← Extracted text from each PDF page (130 files)
-│   ├── page_001.txt
-│   └── ...
-└── output/
-    └── proofreading_report.md  ← Generated report
+├── README.md
+├── pyproject.toml        ← Project metadata and dependencies
+├── config.json           ← Chapter-to-page mapping (37 chapters)
+├── pipeline.py           ← Main pipeline script (packaged as a module)
+├── input/                ← Optional: local PDF input directory
+├── output/               ← Generated reports and cached artifacts
+└── source_text/          ← Extracted or reference text sources
 ```
 
-Source Markdown files are read directly from `/mnt/project` (the Claude
-project files directory), configured via `source_dir` in `config.json`.
-The mapping from chapter IDs to filenames is driven by `00-SUMMARY.md`.
+
+The Markdown source files are read from the directory configured in
+`config.json` (`source_dir`). Chapter-to-filename mapping is driven by
+`00-SUMMARY.md`.
+
+## Installation
+
+This project uses a modern Python packaging layout via `pyproject.toml`.
+
+### 1. Create and activate a virtual environment
+
+```bash
+python3 -m venv .venv
+source .venv/bin/activate
+```
+
+### 2. Install the project in editable mode
+
+```bash
+pip install -e .
+```
+
+This installs all required dependencies (e.g., pdfplumber, PyPDF2,
+rich, tqdm) and exposes the CLI entry point:
+```bash
+twac-proofreader
+```
+
+If you prefer running the script directly:
+```bash
+python pipeline.py
+```
+
+### Troubleshooting Dependency Installation
+
+If installing dependencies fails with an error such as:
+```
+Tunnel connection failed: 403 Forbidden
+```
+your environment may be blocking direct access to PyPI.
+
+Try one of the following:
+```bash
+# 1) Use your approved internal Python package mirror
+pip install --index-url <YOUR_INTERNAL_PYPI_SIMPLE_URL> pdfplumber
+
+# 2) Use a local wheelhouse provided by your environment/admin
+pip install --no-index --find-links /path/to/wheels pdfplumber
+```
+
+If neither is available, keep using the cached `output/*-sanitized.json` artifact
+so the pipeline can run without fresh PDF extraction.
 
 ## Usage
 
 ### Run the full pipeline
 ```bash
-python3 pipeline.py
+twac-proofreader
+```
+or
+```bash
+python pipeline.py
 ```
 
 ### Run proofreading only (skip source comparison)
 ```bash
-python3 pipeline.py --proofread-only
+twac-proofreader --proofread-only
 ```
 
 ### Run a single chapter
 ```bash
-python3 pipeline.py --chapter=introduction
+twac-proofreader --chapter=introduction
 ```
 
 ## How It Works

@@ -1,0 +1,20 @@
+[project]
+name = "twac-proofreader"
+version = "0.1.0"
+description = "TWAC Proofreader Pipeline"
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = [
+    "pdfplumber",
+]
+
+[tool.setuptools]
+py-modules = ["pipeline"]
+
+[project.scripts]
+twac-proofreader = "pipeline:main"
+
+[build-system]
+requires = ["setuptools>=61.0"]
+build-backend = "setuptools.build_meta"
+

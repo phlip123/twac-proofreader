@@ -298,7 +298,16 @@ def extract_and_clean_pdf(pdf_path, config=None):
       - spread mode: {"left": "...", "right": "..."}
       - single-page mode: {"text": "..."}
     """
-    import pdfplumber
+    try:
+        import pdfplumber
+    except ModuleNotFoundError as exc:
+        raise RuntimeError(
+            "Missing dependency: pdfplumber. "
+            "Install it with `python3 -m pip install pdfplumber` "
+            "or restore/use a matching cached *-sanitized.json artifact in output/. "
+            "If install fails with proxy errors (e.g., 'Tunnel connection failed: 403'), "
+            "use an approved internal package mirror or a pre-downloaded wheelhouse."
+        ) from exc
 
     pdf_path = Path(pdf_path)
     sha = hashlib.sha256(pdf_path.read_bytes()).hexdigest()
@@ -1235,7 +1244,7 @@ def run_pipeline(pdf_path=None, chapter_filter=None, proofread_only=False):
     return all_findings
 
 
-if __name__ == '__main__':
+def main():
     chapter_filter = None
     proofread_only = False
     pdf_path = None
@@ -1253,5 +1262,14 @@ if __name__ == '__main__':
             if idx + 1 < len(sys.argv):
                 pdf_path = sys.argv[idx + 1]
 
-    run_pipeline(pdf_path=pdf_path, chapter_filter=chapter_filter,
-                 proofread_only=proofread_only)
+    try:
+        run_pipeline(pdf_path=pdf_path, chapter_filter=chapter_filter,
+                     proofread_only=proofread_only)
+    except RuntimeError as exc:
+        print(f"\nERROR: {exc}", file=sys.stderr)
+        sys.exit(1)
+
+
+if __name__ == '__main__':
+    main()
+
